@@ -5,8 +5,8 @@ import numpy as np
 from src.f1_data import DT
 
 
-SCREEN_WIDTH = 1920
-SCREEN_HEIGHT = 1080
+SCREEN_WIDTH = 1280
+SCREEN_HEIGHT = 720
 
 
 def build_track_from_example_lap(example_lap, track_width=500):
@@ -43,7 +43,7 @@ def build_track_from_example_lap(example_lap, track_width=500):
 class F1ReplayWindow(arcade.Window):
     def __init__(self, frames, example_lap, drivers, title,
                  playback_speed=1.0, driver_colors=None):
-        super().__init__(SCREEN_WIDTH, SCREEN_HEIGHT, title, resizable=False)
+        super().__init__(SCREEN_WIDTH, SCREEN_HEIGHT, title, resizable=True)
 
         self.frames = frames
         self.n_frames = len(frames)
@@ -60,23 +60,7 @@ class F1ReplayWindow(arcade.Window):
          self.x_min, self.x_max,
          self.y_min, self.y_max) = build_track_from_example_lap(example_lap)
 
-        padding = 0.05
-        world_w = max(1.0, self.x_max - self.x_min)
-        world_h = max(1.0, self.y_max - self.y_min)
-        usable_w = SCREEN_WIDTH * (1 - 2 * padding)
-        usable_h = SCREEN_HEIGHT * (1 - 2 * padding)
-
-        self.world_scale = min(usable_w / world_w, usable_h / world_h)
-        world_cx = (self.x_min + self.x_max) / 2
-        world_cy = (self.y_min + self.y_max) / 2
-        screen_cx = SCREEN_WIDTH / 2
-        screen_cy = SCREEN_HEIGHT / 2
-        self.tx = screen_cx - self.world_scale * world_cx
-        self.ty = screen_cy - self.world_scale * world_cy
-
-        # Precompute track points in screen coords (densified for smoothness)
-        self.track_outer_points = self._build_polyline(self.x_outer, self.y_outer)
-        self.track_inner_points = self._build_polyline(self.x_inner, self.y_inner)
+        self.on_resize(self.width, self.height)
 
         # Background texture if exists
         bg_path = os.path.join("resources", "background.png")
@@ -109,6 +93,38 @@ class F1ReplayWindow(arcade.Window):
         sy = self.world_scale * y + self.ty
         return sx, sy
 
+    def on_resize(self, width, height):
+        super().on_resize(width, height)
+        
+        # Define margins for UI components
+        margin_left = 300   # For Legend and Stats
+        margin_right = 350  # For Leaderboard
+        margin_top = 50
+        margin_bottom = 50
+
+        world_w = max(1.0, self.x_max - self.x_min)
+        world_h = max(1.0, self.y_max - self.y_min)
+        
+        # Calculate usable width and height within margins
+        usable_w = max(1.0, width - margin_left - margin_right)
+        usable_h = max(1.0, height - margin_top - margin_bottom)
+
+        self.world_scale = min(usable_w / world_w, usable_h / world_h)
+        
+        world_cx = (self.x_min + self.x_max) / 2
+        world_cy = (self.y_min + self.y_max) / 2
+        
+        # Center of the "safe zone"
+        screen_cx = margin_left + usable_w / 2
+        screen_cy = margin_bottom + usable_h / 2
+        
+        self.tx = screen_cx - self.world_scale * world_cx
+        self.ty = screen_cy - self.world_scale * world_cy
+
+        # Precompute track points in screen coords (densified for smoothness)
+        self.track_outer_points = self._build_polyline(self.x_outer, self.y_outer)
+        self.track_inner_points = self._build_polyline(self.x_inner, self.y_inner)
+
     def on_draw(self):
         self.clear()
 
@@ -116,9 +132,9 @@ class F1ReplayWindow(arcade.Window):
         if self.bg_texture is not None:
             arcade.draw_lrbt_rectangle_textured(
               left=0,
-              right=SCREEN_WIDTH,
+              right=self.width,
               bottom=0,
-              top=SCREEN_HEIGHT,
+              top=self.height,
               texture=self.bg_texture,
             )
 
@@ -139,7 +155,7 @@ class F1ReplayWindow(arcade.Window):
         leader_lap = frame["drivers"][leader_code].get("lap", 1)
         lap_text = arcade.Text(
             f"Lap: {leader_lap}",
-            30, SCREEN_HEIGHT - 40,
+            30, self.height - 40,
             arcade.color.WHITE, 28,
             anchor_x="left", anchor_y="top"
         )
@@ -153,7 +169,7 @@ class F1ReplayWindow(arcade.Window):
         time_str = f"{hours:02}:{minutes:02}:{seconds:02}"
         time_text = arcade.Text(
             f"Race Time: {time_str}",
-            30, SCREEN_HEIGHT - 80,
+            30, self.height - 80,
             arcade.color.WHITE, 22,
             anchor_x="left", anchor_y="top"
         )
@@ -175,8 +191,8 @@ class F1ReplayWindow(arcade.Window):
         
         driver_list.sort(key=lambda x: x[2].get("position", 999))
 
-        leaderboard_x = SCREEN_WIDTH - 350
-        leaderboard_y = SCREEN_HEIGHT - 80
+        leaderboard_x = self.width - 350
+        leaderboard_y = self.height - 80
         row_height = 32
 
         arcade.Text(
@@ -244,9 +260,11 @@ class F1ReplayWindow(arcade.Window):
 
         # Left/right arrow: scrub
         elif symbol == arcade.key.RIGHT:
-            self.frame_index = min(self.frame_index + 5, self.n_frames - 1)
+            frames_to_skip = int(1.0 / DT)
+            self.frame_index = min(self.frame_index + frames_to_skip, self.n_frames - 1)
         elif symbol == arcade.key.LEFT:
-            self.frame_index = max(self.frame_index - 5, 0)
+            frames_to_skip = int(1.0 / DT)
+            self.frame_index = max(self.frame_index - frames_to_skip, 0)
         elif symbol == arcade.key.UP:
             # Increase playback speed
             self.playback_speed *= 2.0
